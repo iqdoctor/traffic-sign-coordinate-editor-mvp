@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Сцена · редактор координат</title>
+<!-- Yandex Maps API key is provided by the visitor at runtime. -->
+<style>
+:root{font:14px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#142332;background:#f3f5f7;--blue:#2768a5;--line:#d5dde5}
+*{box-sizing:border-box}html,body{height:100%;margin:0}body{display:grid;grid-template-rows:52px 1fr;overflow:hidden}
+header{display:flex;align-items:center;gap:14px;padding:0 16px;background:#fff;border-bottom:1px solid var(--line);z-index:5}
+h1{font-size:16px;margin:0;font-weight:650}header small{color:#607180}.toolbar{margin-left:auto;display:flex;gap:7px}
+button{font:inherit;color:#20384b;background:#fff;border:1px solid #becbd6;border-radius:6px;padding:7px 10px;cursor:pointer}
+button:hover{background:#edf4fa}button.active{background:#e2effa;border-color:#72a7d6;color:#124c80}
+main{min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:0}
+#map{position:relative;min-width:0;min-height:0;height:100%;background:#e9eef2}
+#scaleBar{position:absolute;right:12px;top:12px;z-index:2;min-width:72px;padding:5px 7px;background:#ffffffdf;border:1px solid #536575;border-radius:4px;color:#142332;font-size:11px;line-height:1.2;pointer-events:none;backdrop-filter:blur(2px)}
+#scaleLine{height:5px;margin-top:3px;border:1px solid #142332;border-top:0}
+aside{overflow:auto;background:#fff;border-left:1px solid var(--line);padding:14px 14px 22px}
+.section{border-bottom:1px solid #e8edf1;padding:0 0 14px;margin:0 0 13px}.section:last-child{border:0}
+h2{font-size:14px;margin:0 0 8px}p{margin:6px 0;color:#526373}.note{font-size:12px;color:#667785}
+#status{font-size:12px;color:#607180}.object-list{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.obj{font-size:12px;text-align:left;padding:7px 8px;border-color:#dbe2e8}.obj.selected{outline:2px solid #8bb9df;background:#edf6fd}
+.field-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px}
+label{display:block;color:#506173;font-size:12px}input{display:block;width:100%;margin-top:4px;padding:7px 6px;border:1px solid #becbd6;border-radius:5px;color:#172d40;font:13px ui-monospace,SFMono-Regular,monospace}
+.latlon{font:12px ui-monospace,SFMono-Regular,monospace;color:#596d7d;margin-top:8px;word-break:break-all}
+.row{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}.row button{font-size:12px;padding:6px 8px}
+#carFields{display:none;margin-top:9px}.car-fields{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px}
+#readout{font-size:12px;color:#394e60;background:#f5f8fa;border-radius:6px;padding:8px;margin-top:9px}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:#596d7d}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px}
+@media(max-width:780px){main{grid-template-columns:minmax(0,1fr) 300px}header small{display:none}}
+@media(max-width:620px){body{grid-template-rows:48px 1fr}main{grid-template-columns:1fr;grid-template-rows:58% 42%}aside{border-left:0;border-top:1px solid var(--line);padding:10px 12px}.section{padding-bottom:9px;margin-bottom:9px}header{padding:0 10px}.toolbar button{padding:6px 7px;font-size:12px}}
+</style></head><body><div id="keyGate" style="position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#15202bcc;padding:20px"><form id="keyForm" style="width:min(440px,100%);background:#fff;border-radius:12px;padding:22px;box-shadow:0 12px 42px #0005;font:14px/1.45 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;color:#142332"><h2 style="margin:0 0 8px;font-size:18px">Загрузить карту</h2><p style="margin:0 0 12px;color:#526373">Введите ваш ключ API Яндекс.Карт. Ключ передаётся напрямую Яндексу для загрузки карты и не сохраняется в этой странице или репозитории.</p><label for="apiKey" style="font-size:12px;color:#526373">API key</label><input id="apiKey" type="password" autocomplete="off" required style="display:block;width:100%;margin:5px 0 12px;padding:9px;border:1px solid #becbd6;border-radius:6px"><button id="loadKey" type="submit" style="padding:8px 12px;border:1px solid #6d9fc8;border-radius:6px;background:#e2effa;color:#124c80;cursor:pointer">Показать карту</button><span id="keyError" style="margin-left:8px;color:#a33;font-size:12px"></span></form></div>
+<header><h1>Положение кузова и знаков</h1><small>Редактор координат · гипотеза «кузов перед газоном»</small>
+<div class="toolbar"><button id="scheme">Схема</button><button id="satellite" class="active">Спутник</button><button id="fit">Все точки</button></div></header>
+<main><div id="map"><div id="scaleBar" aria-label="Масштаб карты"><span id="scaleLabel">—</span><div id="scaleLine"></div></div></div><aside>
+  <section class="section"><h2>Объекты</h2><div id="objects" class="object-list"></div></section>
+  <section class="section"><h2 id="selectedName">Объект</h2>
+    <p class="note">X/Y — координаты основания в метрах от CAM. H — высота центра круга над поверхностью. Основание остаётся в точке X/Y; круг показан на ножке. Длина ножки на плане условная.</p>
+    <div class="field-grid">
+      <label>X, м<input id="x" type="number" step="0.1"></label>
+      <label>Y, м<input id="y" type="number" step="0.1"></label>
+      <label>H, м<input id="h" type="number" step="0.1" min="0"></label>
+    </div>
+    <div id="carFields"><div class="car-fields">
+      <label>Длина, м<input id="length" type="number" step="0.1" min="0.1"></label>
+      <label>Ширина, м<input id="width" type="number" step="0.1" min="0.1"></label>
+      <label>Азимут, °<input id="heading" type="number" step="0.1"></label>
+    </div></div>
+    <div id="latlon" class="latlon"></div><div class="row"><button id="copyPoint">Копировать точку</button><button id="copyAll">Копировать все</button><button id="reset">Сброс</button></div>
+    <div id="readout"></div>
+  </section>
+  <section class="section"><h2>Условные обозначения</h2><div class="legend"><span><i class="dot" style="background:#2b5f89"></i>ориентир</span><span><i class="dot" style="background:#a94c16"></i>C19</span><span><i class="dot" style="background:#2368a6"></i>C1a</span><span><i class="dot" style="background:#08786e"></i>кузов</span></div>
+    <p class="note">Начальные координаты перенесены из опубликованной модели в положении «кузов перед газоном». Это расчётная конфигурация модели. Перетаскивайте кружки или редактируйте X/Y/H.</p>
+    <div id="status">Загрузка карты…</div>
+  </section>
+</aside></main>
+<script>
+const source={"source":"https://iqdoctor.github.io/traffic-sign-photo-parallax-model/#scene · hypothesis car-before-lawn","origin":{"lat":55.640544,"lon":37.534186,"sx":62970.62824852953,"sy":111335.27880379955},"hypothesis":"car-before-lawn","parameters":{"carHeadingDeg":31.26015,"carLengthM":4.495,"carWidthM":1.9,"cameraHeightM":7},"points":{"CAM":[0,0,7],"CAR":[-27.958725088862113,-33.928040582597944,0],"CAR_MARK":[-27.629459622658825,-33.775953938135466,0],"C19":[-31.083547711890255,-37.857125717485765,4.2],"C1a1_SUPPORT":[-30.666695957013864,-36.072630332331165,0],"C1a1_RIGHT":[-30.666695957013864,-36.072630332331165,3],"LEFT":[-30.175581417304446,-36.54295629258215,3],"C1a2":[-25.558518593217624,-18.949264452345908,4.65],"E":[-10.57906554544195,-22.155720481394226,0],"W":[-21.347042976047394,-17.034297656692438,0],"B":[-39.1677307705791,-31.619219180347777,0]},"building":[[-39.1677307705791,-31.619219180347777,0],[-59.26687679521606,-81.84436979178057,0],[-88.65554409174405,-71.56333550532426,0],[-68.5563980671071,-21.338184893891473,0]],"lawn":[[-30.54314939298387,-35.489539360910854,0],[-29.52974707241394,-35.82661927977389,0],[-29.023045912128975,-36.66931919282537,0],[-28.51634475184401,-38.354719506236535,0],[-28.009643591559044,-40.040120471501524,0],[-27.50294243127408,-41.725522087038165,0],[-26.827340884227457,-44.25362573256905,0],[-25.982838950419183,-47.624432873183096,0],[-25.30723740337256,-50.15253993857329,0],[-24.63163585632594,-52.68064846826133,0],[-24.29383508280263,-53.52335163741759,0],[-25.138337016610905,-54.53459565558015,0],[-26.996241270989113,-55.54583990790378,0],[-28.347444365082353,-56.2200028727878,0],[-29.360846685652284,-56.89416594209501,0],[-30.036448232698906,-57.73686992606854,0],[-30.20534861946056,-58.579574071423366,0],[-28.85414552536732,-59.422278380532724,0],[-26.6584404974658,-60.433523766480796,0],[-24.63163585632594,-61.781851312434945,0],[-23.111532375471043,-63.13017927529075,0],[-21.08472773433118,-64.3099665837471,0],[-18.551221932906355,-64.98413090296819,0],[-14.666513037388286,-66.83808332014819,0],[-11.288505302155183,-68.6920365252486,0],[-7.910497566922081,-70.71453183085134,0],[-9.430601047776976,-71.22015580261386,0],[-12.80860878301008,-71.55723848473586,0],[-16.524417291766493,-71.72577983449881,0],[-20.240225800522907,-71.22015580261386,0],[-22.773731601947734,-70.71453183085134,0],[-27.840743204797388,-70.37744921518045,0],[-34.596758675263594,-69.53474278912834,0],[-41.352774145729796,-68.6920365252486,0],[-44.7307818809629,-67.34370684336565,0],[-42.872877626584696,-60.433523766480796,0],[-40.339371825159866,-54.87167704665187,0],[-37.636965636973386,-48.467135064558626,0],[-34.934559448786906,-43.24238409873588,0],[-32.907754807647045,-39.19741990659622,0],[-31.387651326792145,-36.66931919282537,0]]};
+const {lat:lat0,lon:lon0,sx,sy}=source.origin;
+const initial={
+  CAM:{x:source.points.CAM[0],y:source.points.CAM[1],h:source.parameters.cameraHeightM,name:'Камера CAM',color:'#2b5f89',type:'camera'},
+  CAR:{x:source.points.CAR[0],y:source.points.CAR[1],h:0,name:'Автомобиль · центр кузова',color:'#08786e',type:'car'},
+  C19:{x:source.points.C19[0],y:source.points.C19[1],h:source.points.C19[2],name:'Стойка C19 · 3.27',color:'#a94c16',type:'sign'},
+  C1A1:{x:source.points.C1a1_SUPPORT[0],y:source.points.C1a1_SUPPORT[1],h:source.points.C1a1_RIGHT[2],name:'Опора / круг C1a₁',color:'#2368a6',type:'sign'},
+  LEFT:{x:source.points.LEFT[0],y:source.points.LEFT[1],h:source.points.LEFT[2],name:'Левый знак пары',color:'#a78319',type:'sign'},
+  C1A2:{x:source.points.C1a2[0],y:source.points.C1a2[1],h:source.points.C1a2[2],name:'Опора / круг C1a₂',color:'#684fa7',type:'sign'},
+  E:{x:source.points.E[0],y:source.points.E[1],h:0,name:'Переход E',color:'#607887',type:'point'},
+  W:{x:source.points.W[0],y:source.points.W[1],h:0,name:'Переход W',color:'#607887',type:'point'},
+  B1:{x:source.building[0][0],y:source.building[0][1],h:0,name:'Здание · угол 1',color:'#87929a',type:'point'},
+  B2:{x:source.building[1][0],y:source.building[1][1],h:0,name:'Здание · угол 2',color:'#87929a',type:'point'},
+  B3:{x:source.building[2][0],y:source.building[2][1],h:0,name:'Здание · угол 3',color:'#87929a',type:'point'},
+  B4:{x:source.building[3][0],y:source.building[3][1],h:0,name:'Здание · угол 4',color:'#87929a',type:'point'}
+};
+const car={length:source.parameters.carLengthM,width:source.parameters.carWidthM,heading:source.parameters.carHeadingDeg};
+const state=JSON.parse(localStorage.getItem('scene-editor-v1')||'null')||JSON.parse(JSON.stringify(initial));
+const defs=Object.fromEntries(Object.entries(initial).map(([id,p])=>[id,{name:p.name,color:p.color,type:p.type}]));
+let map,placemarks={},line,carPolygon,selected='C19';
+const ll=p=>[lat0+p.y/sy,lon0+p.x/sx];
+const en=(coords)=>({x:(coords[1]-lon0)*sx,y:(coords[0]-lat0)*sy});
+const values=()=>Object.entries(state).map(([id,p])=>({id,...p,...defs[id]}));
+const selectedPoint=()=>state[selected];
+function svgIcon(point){
+  const h=point.h, stem=Math.max(9,Math.min(49,h*6)),height=stem+20,w=36,c=point.color;
+  const icon=point.type==='sign'?'<circle cx="18" cy="10" r="8" fill="white" stroke="'+c+'" stroke-width="3"/><circle cx="18" cy="10" r="3" fill="'+c+'"/>':'<circle cx="18" cy="10" r="6" fill="'+c+'" stroke="white" stroke-width="2"/>';
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+height+'" viewBox="0 0 '+w+' '+height+'"><line x1="18" y1="19" x2="18" y2="'+(height-7)+'" stroke="'+c+'" stroke-width="1.5"/><circle cx="18" cy="'+(height-5)+'" r="3.5" fill="white" stroke="'+c+'" stroke-width="1.5"/>'+icon+'</svg>';
+  return {href:'data:image/svg+xml;charset=UTF-8,'+encodeURIComponent(svg),size:[w,height],offset:[-w/2,-height]};
+}
+function pointPlacemark(id,p){
+  const icon=svgIcon({...p,...defs[id]});
+  return new ymaps.Placemark(ll(p),{hintContent:defs[id].name},{iconLayout:'default#image',iconImageHref:icon.href,iconImageSize:icon.size,iconImageOffset:icon.offset,draggable:true,zIndex:defs[id].type==='car'?500:100});
+}
+function carCorners(){
+  const p=state.CAR,theta=car.heading*Math.PI/180,forward=[Math.sin(theta),Math.cos(theta)],left=[-Math.cos(theta),Math.sin(theta)];
+  return [[1,1],[1,-1],[-1,-1],[-1,1]].map(([f,l])=>({x:p.x+forward[0]*f*car.length/2+left[0]*l*car.width/2,y:p.y+forward[1]*f*car.length/2+left[1]*l*car.width/2}));
+}
+function allBoundsPoints(){return [...values(),...carCorners().map((p,i)=>({id:'CAR_CORNER_'+i,...p})),...source.lawn.map(([x,y])=>({x,y})),...source.building.map(([x,y])=>({x,y}))].map(ll)}
+function fitAll(){const points=allBoundsPoints();const bounds=[[Math.min(...points.map(p=>p[0])),Math.min(...points.map(p=>p[1]))],[Math.max(...points.map(p=>p[0])),Math.max(...points.map(p=>p[1]))]];map.setBounds(bounds,{checkZoomRange:true,zoomMargin:18});}
+function save(){localStorage.setItem('scene-editor-v1',JSON.stringify(state));localStorage.setItem('scene-editor-car-v1',JSON.stringify(car));}
+function coordsCaption(id,p){const q=ll(p);return 'WGS84 '+q[0].toFixed(8)+', '+q[1].toFixed(8)+' · ENU '+p.x.toFixed(2)+', '+p.y.toFixed(2)+' м от CAM';}
+function renderObjects(){const el=document.getElementById('objects');el.innerHTML='';for(const [id,p] of Object.entries(state)){const b=document.createElement('button');b.className='obj'+(id===selected?' selected':'');b.textContent=p.name;b.onclick=()=>{selected=id;renderPanel();renderObjects()};el.append(b)}}
+function renderPanel(){const p=selectedPoint();document.getElementById('selectedName').textContent=p.name;document.getElementById('x').value=p.x.toFixed(3);document.getElementById('y').value=p.y.toFixed(3);document.getElementById('h').value=p.h.toFixed(2);document.getElementById('latlon').textContent=coordsCaption(selected,p);document.getElementById('carFields').style.display=selected==='CAR'?'block':'none';if(selected==='CAR'){document.getElementById('length').value=car.length.toFixed(2);document.getElementById('width').value=car.width.toFixed(2);document.getElementById('heading').value=car.heading.toFixed(2)}const d=Math.hypot(p.x-state.CAM.x,p.y-state.CAM.y);document.getElementById('readout').textContent='Основание: X '+p.x.toFixed(2)+' м, Y '+p.y.toFixed(2)+' м · H '+p.h.toFixed(2)+' м · плановое расстояние от CAM '+d.toFixed(2)+' м.'}
+function update(){for(const [id,pm] of Object.entries(placemarks)){const p=state[id],icon=svgIcon({...p,...defs[id]});pm.geometry.setCoordinates(ll(p));pm.options.set({iconImageHref:icon.href,iconImageSize:icon.size,iconImageOffset:icon.offset});pm.properties.set('hintContent',defs[id].name+' · '+coordsCaption(id,p))}line.geometry.setCoordinates([ll(state.CAM),ll(state.C19)]);carPolygon.geometry.setCoordinates([carCorners().map(ll)]);renderPanel();save()}
+function updateScaleBar(){if(!map)return;const zoom=map.getZoom(),center=map.getCenter();if(!Number.isFinite(zoom)||!center)return;const metersPerPixel=40075016.686*Math.cos(center[0]*Math.PI/180)/(256*Math.pow(2,zoom)),targetMeters=metersPerPixel*110,power=Math.pow(10,Math.floor(Math.log10(targetMeters))),nice=targetMeters/power>=5?5:targetMeters/power>=2?2:1,meters=nice*power,width=meters/metersPerPixel;document.getElementById('scaleLabel').textContent=meters>=1000?(meters/1000).toLocaleString('ru-RU')+' км':meters.toLocaleString('ru-RU')+' м';document.getElementById('scaleLine').style.width=width+'px'}
+function addFieldHandler(id,key){document.getElementById(id).addEventListener('input',e=>{const n=Number(e.target.value);if(!Number.isFinite(n))return;if(key==='length'||key==='width'||key==='heading')car[key]=n;else selectedPoint()[key]=n;update()})}
+function downloadCopy(text){navigator.clipboard.writeText(text).catch(()=>{const t=document.createElement('textarea');t.value=text;document.body.append(t);t.select();document.execCommand('copy');t.remove()})}
+function init(){
+  const storedCar=JSON.parse(localStorage.getItem('scene-editor-car-v1')||'null');if(storedCar)Object.assign(car,storedCar);
+  map=new ymaps.Map('map',{center:ll(state.CAR),zoom:18,type:'yandex#satellite',controls:['zoomControl']},{suppressMapOpenBlock:true});
+  map.events.add('boundschange',updateScaleBar);updateScaleBar();
+  const lawn=new ymaps.Polygon([source.lawn.map(([x,y])=>ll({x,y}))],{}, {fillColor:'#63ad7150',strokeColor:'#33824d',strokeWidth:2,fillOpacity:.35});map.geoObjects.add(lawn);
+  const building=new ymaps.Polygon([source.building.map(([x,y])=>ll({x,y}))],{}, {fillColor:'#73808b24',strokeColor:'#66717a',strokeWidth:2,fillOpacity:.1});map.geoObjects.add(building);
+  line=new ymaps.Polyline([ll(state.CAM),ll(state.C19)],{}, {strokeColor:'#e47b22',strokeWidth:2,strokeOpacity:.85});map.geoObjects.add(line);
+  carPolygon=new ymaps.Polygon([carCorners().map(ll)],{}, {fillColor:'#008b7b55',strokeColor:'#006d68',strokeWidth:3,fillOpacity:.36});map.geoObjects.add(carPolygon);
+  for(const [id,p] of Object.entries(state)){const pm=pointPlacemark(id,p);placemarks[id]=pm;map.geoObjects.add(pm);pm.events.add('dragend',()=>{const q=en(pm.geometry.getCoordinates());state[id].x=q.x;state[id].y=q.y;update()})}
+  document.getElementById('scheme').onclick=()=>{map.setType('yandex#map');document.getElementById('scheme').classList.add('active');document.getElementById('satellite').classList.remove('active')};
+  document.getElementById('satellite').onclick=()=>{map.setType('yandex#satellite');document.getElementById('satellite').classList.add('active');document.getElementById('scheme').classList.remove('active')};
+  document.getElementById('fit').onclick=fitAll;
+  document.getElementById('reset').onclick=()=>{Object.assign(state,JSON.parse(JSON.stringify(initial)));Object.assign(car,{length:source.parameters.carLengthM,width:source.parameters.carWidthM,heading:source.parameters.carHeadingDeg});localStorage.removeItem('scene-editor-v1');localStorage.removeItem('scene-editor-car-v1');update()};
+  document.getElementById('copyPoint').onclick=()=>downloadCopy(JSON.stringify({id:selected,...selectedPoint(),lat:ll(selectedPoint())[0],lon:ll(selectedPoint())[1]},null,2));
+  document.getElementById('copyAll').onclick=()=>downloadCopy(JSON.stringify({source:source.source,hypothesis:source.hypothesis,points:state,car},null,2));
+  for(const [id,key] of [['x','x'],['y','y'],['h','h'],['length','length'],['width','width'],['heading','heading']])addFieldHandler(id,key);
+  renderObjects();renderPanel();window.__smoke={status:'ready',count:Object.keys(state).length,hypothesis:source.hypothesis};document.getElementById('status').textContent='Готово · '+Object.keys(state).length+' объектов · сценарий car-before-lawn';fitAll();
+}
+window.__smoke={status:'waiting-for-key',count:0};document.getElementById('status').textContent='Ожидает ключ API Яндекс.Карт';document.getElementById('keyForm').addEventListener('submit',e=>{e.preventDefault();const input=document.getElementById('apiKey'),key=input.value.trim();if(!key)return;input.value='';document.getElementById('loadKey').disabled=true;document.getElementById('keyError').textContent='Загружаю…';window.__smoke={status:'loading',count:0};const api=document.createElement('script');api.src='https://api-maps.yandex.ru/2.1/?apikey='+encodeURIComponent(key)+'&lang=ru_RU';api.onload=()=>ymaps.ready(()=>{try{document.getElementById('keyGate').remove();init()}catch(err){window.__smoke={status:'error',message:String(err)};document.getElementById('status').textContent='Ошибка: '+String(err)}});api.onerror=()=>{window.__smoke={status:'error',message:'api-load-failed'};document.getElementById('keyError').textContent='Не удалось загрузить API; проверьте ключ';document.getElementById('loadKey').disabled=false;document.getElementById('status').textContent='Ключ не принят'};document.head.appendChild(api);setTimeout(()=>{if(window.__smoke.status==='loading'){window.__smoke.status='timeout';document.getElementById('keyError').textContent='Тайм-аут загрузки';document.getElementById('loadKey').disabled=false}},30000)});</script></body></html>
