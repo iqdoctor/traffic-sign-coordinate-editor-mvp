@@ -1,13 +1,17 @@
-# Coordinate editor MVP
+# Traffic sign coordinate editor
 
-A small public preview of the scene editor using the published model's `car-before-lawn` hypothesis. The scene points and geometry are public model coordinates, not field survey measurements.
+Public interactive coordinate editor for the camera, vehicle, signs, building, lawn, and scene model. The page supports coordinate sets **v1** (Night Owl) and **v2** (Morning Lark); v2 opens by default. Editing controls are collapsed until the user selects **Редактировать**.
 
-The Yandex Maps JS API key is entered by the visitor at runtime. The page sends it directly to Yandex to load the map; it is not included in this repository or stored by the page.
+The scene and coordinates are model hypotheses, not field survey measurements. The sign zone vector and its hatched rectangle are geometric aids in the model, not a legal determination of the sign's area of effect.
 
 ## Preview
 
-GitHub Pages URL: https://iqdoctor.github.io/traffic-sign-coordinate-editor-mvp/
+GitHub Pages: https://iqdoctor.github.io/traffic-sign-coordinate-editor-mvp/
 
-## Source model
+## Map API key
 
-https://iqdoctor.github.io/traffic-sign-photo-parallax-model/#scene
+The visitor enters a Yandex Maps API key at runtime. The key is passed directly to Yandex to load the map and is not embedded in this repository or stored by the page.
+
+## Reference
+
+Archived photo-parallax model: https://iqdoctor.github.io/traffic-sign-photo-parallax-model/#scene
