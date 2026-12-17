@@ -10,7 +10,7 @@ GitHub Pages: https://iqdoctor.github.io/traffic-sign-coordinate-editor-mvp/
 
 ## Map API key
 
-The visitor enters a Yandex Maps API key at runtime. The key is passed directly to Yandex to load the map and is not embedded in this repository or stored by the page.
+For the local demonstration, the Yandex Maps API key is Base64-obfuscated in the page to keep its literal value out of full-text source searches. This is only light obfuscation: the browser can recover the key from source, and it is sent to Yandex Maps when loading the map. This does not replace server-side authorization.
 
 ## Reference
 
